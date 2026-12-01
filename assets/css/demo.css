@@ -1,0 +1,59 @@
+.demo-admin-link {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 1035;
+  background: #fff;
+  color: #2271b1;
+  border: 1px solid #c3c4c7;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font: 13px system-ui,sans-serif;
+  box-shadow: 0 1px 6px #0002;
+  text-decoration: none;
+}
+.inactive-theme .section img {
+  filter: blur(1px);
+}
+.inactive-theme .section i {
+  filter: blur(8px);
+}
+.inactive-theme #wing-banner .splide__slide::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--inactive-banner);
+  background-position: center;
+  background-size: cover;
+  filter: blur(8px);
+  pointer-events: none;
+}
+.inactive-dialog {
+  position: fixed;
+  inset: 0;
+  background: #0006;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+}
+.inactive-dialog[hidden] {
+  display: none;
+}
+.inactive-dialog>div {
+  background: white;
+  width: min(90%,700px);
+  padding: 24px;
+}
+.inactive-dialog h2 {
+  color: var(--wing-primary);
+  background: var(--wing-bg-light);
+  padding: 12px;
+}
+.inactive-dialog button {
+  float: right;
+  border: 0;
+  background: transparent;
+}
+[hidden] {
+  display: none!important;
+}
