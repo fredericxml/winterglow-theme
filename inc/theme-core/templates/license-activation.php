@@ -2,13 +2,8 @@
 
 <?php
   $license_data = get_option( 'wing_lic_data' );
-  $date_expiry = new DateTime( $license_data['date_expiry'] );
-
-  if ( $date_expiry > new DateTime( '2030-01-01' ) ) {
-    $date_expiry = 'Seumur Hidup';
-  } else {
-    $date_expiry = $date_expiry->format( 'd F Y' );
-  }
+  $expiry = isset( $license_data['date_expiry'] ) && is_string( $license_data['date_expiry'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $license_data['date_expiry'] ) ? DateTime::createFromFormat( '!Y-m-d', $license_data['date_expiry'] ) : false;
+  $date_expiry = $expiry ? ( $expiry > new DateTime( '2030-01-01' ) ? 'Seumur Hidup' : $expiry->format( 'd F Y' ) ) : '—';
 
   if ( ! empty( $license_data ) ) :
 ?>
@@ -22,7 +17,7 @@
     </tr>
     <tr>
       <th>Tanggal jatuh tempo</th>
-      <td><?php echo $date_expiry; ?></td>
+      <td><?php echo esc_html( $date_expiry ); ?></td>
     </tr>
     <tr>
       <th>License key</th>
@@ -34,7 +29,7 @@
     </tr>
   </table>
 
-  <a href="<?php echo esc_url( 'https://forms.gle/2mwLe2HBNQzM5dXA7' ); ?>" class="feedback-link" target="_blank">Beri feedback</a>
+  <a href="<?php echo esc_url( 'https://forms.gle/2mwLe2HBNQzM5dXA7' ); ?>" class="feedback-link" target="_blank" rel="noopener noreferrer">Beri feedback</a>
 <?php endif; ?>
 
 

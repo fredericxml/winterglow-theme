@@ -1,0 +1,26 @@
+# Local configuration and sensitive data
+.env
+.env.*
+!.env.example
+wp-config.php
+wp-config-local.php
+*.local.php
+*.pem
+*.key
+*.sql
+*.sql.gz
+*.log
+
+# Local WordPress data and generated archives
+/wp-content/
+/uploads/
+/wordpress/
+*.zip
+
+# Editor and operating system files
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

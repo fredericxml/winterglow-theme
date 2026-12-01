@@ -15,7 +15,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_banner' ) ) :
 
-  $query = new WP_Query( [ 'post_type' => 'wing_banner', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_banner', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
 ?>
   <header id="wing-banner">
     <div id="banner-slider" class="splide" aria-label="Banner Slider">
@@ -30,28 +30,28 @@ get_header(); ?>
             );
 
             if ( Wing_Theme_Guard::is_safe() ) {
-              $style['background-image'] = 'url(' . esc_url( get_the_post_thumbnail_url( $query->ID ) ) . ')';
+              $style['background-image'] = 'url(' . esc_url( get_the_post_thumbnail_url( get_the_ID() ) ) . ')';
             } else {
-              $style['background-image'] = 'url(' . esc_url( get_the_post_thumbnail_url( $query->ID, $image_size ) ) . ')';
+              $style['background-image'] = 'url(' . esc_url( get_the_post_thumbnail_url( get_the_ID(), $image_size ) ) . ')';
             }
 
-            $meta_data = get_post_meta( $post->ID, 'wing_section_meta' )[0][0];
+            $meta_data = wing_section_meta( get_the_ID() );
           ?>
 
             <li class="splide__slide" style="<?php wing_generate_style_string( $style ); ?>">
               <div class="overlay"></div>
               <div class="container">
-                <p class="banner-subtitle"><?php echo esc_html( $meta_data['subtitle'] ); ?></p>
+                <p class="banner-subtitle"><?php echo esc_html( $meta_data['subtitle'] ?? '' ); ?></p>
                 <h2 class="banner-title"><?php the_title(); ?></h2>
                 <p class="banner-description"><?php echo get_the_content(); ?></p>
 
-                <a href="<?php echo esc_url( $meta_data['button_link'] ); ?>" class="banner-button btn">
-                  <?php echo esc_html( $meta_data['button_text'] ); ?>
+                <a href="<?php echo esc_url( $meta_data['button_link'] ?? '' ); ?>" class="banner-button btn">
+                  <?php echo esc_html( $meta_data['button_text'] ?? '' ); ?>
                 </a>
               </div>
             </li>
 
-          <?php endwhile; wp_reset_query(); ?>
+          <?php endwhile; wp_reset_postdata(); ?>
 
         </ul>
       </div>
@@ -94,7 +94,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_service' ) ) :
   
-  $query = new WP_Query( [ 'post_type' => 'wing_service', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_service', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
   
   $style = array(
     'padding-top'      => wing_get( $section['wing_service']['padding'] ) . 'px',
@@ -103,8 +103,8 @@ get_header(); ?>
     'background-image' => 'url(' . esc_url( wing_get( $section['wing_service']['background_image--url'] ) ) . ')'
   );
 
-  $n_columns = wing_get( $section['wing_service']['n_columns'], '' ) === '' ? 3 : $section['wing_service']['n_columns'];
-  $excess    = $query->found_posts % $n_columns;
+  $n_columns = wing_section_columns( $section['wing_service'] ?? [], 3 );
+  $excess    = $query->post_count % $n_columns;
 ?>
   <section id="wing-service" class="section" style="<?php wing_generate_style_string( $style ); ?>">
     <div class="container text-center">
@@ -117,7 +117,7 @@ get_header(); ?>
         <?php
           while ( $query->have_posts() ) : $query->the_post();
           
-          $meta_data = get_post_meta( $post->ID, 'wing_section_meta' )[0][0];
+          $meta_data = wing_section_meta( get_the_ID() );
         ?>
 
           <div class="g-col-12 g-col-md-6 g-col-lg-<?php echo ( 12 / $n_columns ); ?>">
@@ -127,7 +127,7 @@ get_header(); ?>
                   the_post_thumbnail( $image_size, [ 'class' => 'service-icon' ] );
               ?>
               <?php else : ?>
-                <i class="service-icon <?php echo esc_attr( $meta_data['fontawesome_icon_class'] ); ?>"></i>
+                <i class="service-icon <?php echo esc_attr( $meta_data['fontawesome_icon_class'] ?? '' ); ?>"></i>
               <?php endif; ?>
               
               <h3 class="service-name"><?php the_title(); ?></h3>
@@ -135,7 +135,7 @@ get_header(); ?>
             </div>
           </div>
 
-        <?php endwhile; wp_reset_query(); ?>
+        <?php endwhile; wp_reset_postdata(); ?>
 
       </div>
     </div>
@@ -148,7 +148,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_fact' ) ) :
   
-  $query = new WP_Query( [ 'post_type' => 'wing_fact', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_fact', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
   
   $style = array(
     'padding-top'      => wing_get( $section['wing_fact']['padding'] ) . 'px',
@@ -157,8 +157,8 @@ get_header(); ?>
     'background-image' => 'url(' . esc_url( wing_get( $section['wing_fact']['background_image--url'] ) ) . ')'
   );
 
-  $n_columns = wing_get( $section['wing_fact']['n_columns'], '' ) === '' ? 4 : $section['wing_fact']['n_columns'];
-  $excess    = $query->found_posts % $n_columns;
+  $n_columns = wing_section_columns( $section['wing_fact'] ?? [], 4 );
+  $excess    = $query->post_count % $n_columns;
 ?>
   <section id="wing-fact" class="section" style="<?php wing_generate_style_string( $style ); ?>">
     <div class="container text-center">
@@ -171,7 +171,7 @@ get_header(); ?>
         <?php
           while ( $query->have_posts() ) : $query->the_post();
           
-          $meta_data = get_post_meta( $post->ID, 'wing_section_meta' )[0][0];
+          $meta_data = wing_section_meta( get_the_ID() );
         ?>
 
           <div class="g-col-12 g-col-md-6 g-col-lg-<?php echo ( 12 / $n_columns ); ?>">
@@ -181,15 +181,15 @@ get_header(); ?>
                   the_post_thumbnail( $image_size, [ 'class' => 'fact-icon' ] );
               ?>
               <?php else : ?>
-                <i class="fact-icon <?php echo esc_attr( $meta_data['fontawesome_icon_class'] ); ?>"></i>
+                <i class="fact-icon <?php echo esc_attr( $meta_data['fontawesome_icon_class'] ?? '' ); ?>"></i>
               <?php endif; ?>
 
-              <p class="fact-number"><?php echo esc_html( $meta_data['number'] ); ?></p>
+              <p class="fact-number"><?php echo esc_html( $meta_data['number'] ?? '' ); ?></p>
               <h3 class="fact-name"><?php the_title(); ?></h3>
             </div>
           </div>
 
-        <?php endwhile; wp_reset_query(); ?>
+        <?php endwhile; wp_reset_postdata(); ?>
 
       </div>
     </div>
@@ -202,7 +202,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_product' ) ) :
   
-  $query = new WP_Query( [ 'post_type' => 'wing_product', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_product', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
   
   $style = array(
     'padding-top'      => wing_get( $section['wing_product']['padding'] ) . 'px',
@@ -211,8 +211,8 @@ get_header(); ?>
     'background-image' => 'url(' . esc_url( wing_get( $section['wing_product']['background_image--url'] ) ) . ')'
   );
 
-  $n_columns = wing_get( $section['wing_product']['n_columns'], '' ) === '' ? 3 : $section['wing_product']['n_columns'];
-  $excess    = $query->found_posts % $n_columns;
+  $n_columns = wing_section_columns( $section['wing_product'] ?? [], 3 );
+  $excess    = $query->post_count % $n_columns;
 ?>
   <section id="wing-product" class="section" style="<?php wing_generate_style_string( $style ); ?>">
     <div class="container text-center">
@@ -225,7 +225,7 @@ get_header(); ?>
         <?php
           while ( $query->have_posts() ) : $query->the_post();
           
-          $meta_data = get_post_meta( $post->ID, 'wing_section_meta' )[0][0];
+          $meta_data = wing_section_meta( get_the_ID() );
         ?>
         
           <div class="g-col-12 g-col-md-6 g-col-lg-<?php echo ( 12 / $n_columns ); ?>">
@@ -236,14 +236,14 @@ get_header(); ?>
               <p class="product-description"><?php echo get_the_content(); ?></p>
 
               <?php if ( ! empty( $meta_data['button_text'] ) ) : ?>
-                <a href="<?php echo esc_url( $meta_data['button_link'] ); ?>" class="product-button btn">
-                  <?php echo esc_html( $meta_data['button_text'] ); ?>
+                <a href="<?php echo esc_url( $meta_data['button_link'] ?? '' ); ?>" class="product-button btn">
+                  <?php echo esc_html( $meta_data['button_text'] ?? '' ); ?>
                 </a>
               <?php endif; ?>
             </div>
           </div>
 
-        <?php endwhile; wp_reset_query(); ?>
+        <?php endwhile; wp_reset_postdata(); ?>
 
       </div>
     </div>
@@ -256,7 +256,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_testimonial' ) ) :
   
-  $query = new WP_Query( [ 'post_type' => 'wing_testimonial', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_testimonial', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
   
   $style = array(
     'padding-top'      => wing_get( $section['wing_testimonial']['padding'] ) . 'px',
@@ -265,7 +265,7 @@ get_header(); ?>
     'background-image' => 'url(' . esc_url( wing_get( $section['wing_testimonial']['background_image--url'] ) ) . ')'
   );
 
-  $n_columns = wing_get( $section['wing_testimonial']['n_columns'], '' ) === '' ? 3 : $section['wing_testimonial']['n_columns'];
+  $n_columns = wing_section_columns( $section['wing_testimonial'] ?? [], 3 );
 ?>
   <section id="wing-testimonial" class="section" style="<?php wing_generate_style_string( $style ); ?>">
     <div class="container text-center">
@@ -280,7 +280,7 @@ get_header(); ?>
             <?php
               while ( $query->have_posts() ) : $query->the_post();
               
-              $meta_data = get_post_meta( $post->ID, 'wing_section_meta' )[0][0];
+              $meta_data = wing_section_meta( get_the_ID() );
             ?>
 
               <li class="splide__slide">
@@ -289,11 +289,11 @@ get_header(); ?>
           
                   <p class="testimonial-quote"><?php echo get_the_content(); ?></p>
                   <h3 class="testimonial-name"><?php the_title(); ?></h3>
-                  <p class="testimonial-company"><?php echo esc_html( $meta_data['company'] ); ?></p>
+                  <p class="testimonial-company"><?php echo esc_html( $meta_data['company'] ?? '' ); ?></p>
                 </div>
               </li>
 
-            <?php endwhile; wp_reset_query(); ?>
+            <?php endwhile; wp_reset_postdata(); ?>
 
           </ul>
         </div>
@@ -308,7 +308,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_team' ) ) :
   
-  $query = new WP_Query( [ 'post_type' => 'wing_team', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_team', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
   
   $style = array(
     'padding-top'      => wing_get( $section['wing_team']['padding'] ) . 'px',
@@ -317,8 +317,8 @@ get_header(); ?>
     'background-image' => 'url(' . esc_url( wing_get( $section['wing_team']['background_image--url'] ) ) . ')'
   );
 
-  $n_columns = wing_get( $section['wing_team']['n_columns'], '' ) === '' ? 3 : $section['wing_team']['n_columns'];
-  $excess    = $query->found_posts % $n_columns;
+  $n_columns = wing_section_columns( $section['wing_team'] ?? [], 3 );
+  $excess    = $query->post_count % $n_columns;
 ?>
   <section id="wing-team" class="section" style="<?php wing_generate_style_string( $style ); ?>">
     <div class="container text-center">
@@ -331,7 +331,7 @@ get_header(); ?>
         <?php
           while ( $query->have_posts() ) : $query->the_post();
           
-          $meta_data = get_post_meta( $post->ID, 'wing_section_meta' )[0][0];
+          $meta_data = wing_section_meta( get_the_ID() );
         ?>
 
           <div class="g-col-12 g-col-md-6 g-col-lg-<?php echo ( 12 / $n_columns ); ?>">
@@ -339,12 +339,12 @@ get_header(); ?>
               <?php the_post_thumbnail( $image_size, [ 'class' => 'team-photo' ] ); ?>
       
               <h3 class="team-name"><?php the_title(); ?></h3>
-              <p class="team-position"><?php echo esc_html( $meta_data['position'] ); ?></p>
+              <p class="team-position"><?php echo esc_html( $meta_data['position'] ?? '' ); ?></p>
               <p class="team-quote"><?php echo get_the_content(); ?></p>
             </div>
           </div>
 
-        <?php endwhile; wp_reset_query(); ?>
+        <?php endwhile; wp_reset_postdata(); ?>
 
       </div>
     </div>
@@ -357,7 +357,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_client' ) ) :
   
-  $query = new WP_Query( [ 'post_type' => 'wing_client', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_client', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
   
   $style = array(
     'padding-top'      => wing_get( $section['wing_client']['padding'] ) . 'px',
@@ -366,8 +366,8 @@ get_header(); ?>
     'background-image' => 'url(' . esc_url( wing_get( $section['wing_client']['background_image--url'] ) ) . ')'
   );
 
-  $n_columns = wing_get( $section['wing_client']['n_columns'], '' ) === '' ? 4 : $section['wing_client']['n_columns'];
-  $excess    = $query->found_posts % $n_columns;
+  $n_columns = wing_section_columns( $section['wing_client'] ?? [], 4 );
+  $excess    = $query->post_count % $n_columns;
 ?>
   <section id="wing-client" class="section" style="<?php wing_generate_style_string( $style ); ?>">
     <div class="container text-center">
@@ -380,18 +380,18 @@ get_header(); ?>
         <?php
           while ( $query->have_posts() ) : $query->the_post();
           
-          $meta_data = get_post_meta( $post->ID, 'wing_section_meta' )[0][0];
+          $meta_data = wing_section_meta( get_the_ID() );
         ?>
 
           <div class="g-col-6 g-col-lg-<?php echo ( 12 / $n_columns ); ?>">
-            <a href="<?php echo esc_url( $meta_data['link'] ); ?>" class="client-card">
+            <a href="<?php echo esc_url( $meta_data['link'] ?? '' ); ?>" class="client-card">
               <h3 class="visually-hidden"><?php the_title(); ?></h3>
 
               <?php the_post_thumbnail( $image_size, [ 'class' => 'client-logo' ] ); ?>
             </a>
           </div>
 
-        <?php endwhile; wp_reset_query(); ?>
+        <?php endwhile; wp_reset_postdata(); ?>
 
       </div>
     </div>
@@ -404,7 +404,7 @@ get_header(); ?>
 
   if ( wing_section_is_active( $theme_settings, 'wing_faq' ) ) :
   
-  $query = new WP_Query( [ 'post_type' => 'wing_faq', 'posts_per_page' => -1, 'orderby' => 'ID' ] );
+  $query = new WP_Query( [ 'post_type' => 'wing_faq', 'posts_per_page' => -1, 'orderby' => 'ID', 'no_found_rows' => true ] );
   
   $style = array(
     'padding-top'      => wing_get( $section['wing_faq']['padding'] ) . 'px',
@@ -428,7 +428,7 @@ get_header(); ?>
         
           <div class="accordion-item">
             <h3 class="accordion-header" id="flush-heading-<?php echo $index; ?>">
-              <button class="accordion-button <?php echo ( $index === 1 ) ? '' : 'collapsed'; ?>" type="button" data-bs-toggle="collapse" data-bs-target="#flush-collapse-<?php echo $index; ?>" aria-expanded="false" aria-controls="flush-collapse-<?php echo $index; ?>">
+              <button class="accordion-button <?php echo ( $index === 1 ) ? '' : 'collapsed'; ?>" type="button" data-bs-toggle="collapse" data-bs-target="#flush-collapse-<?php echo $index; ?>" aria-expanded="<?php echo $index === 1 ? 'true' : 'false'; ?>" aria-controls="flush-collapse-<?php echo $index; ?>">
                 <?php the_title(); ?>
               </button>
             </h3>
@@ -437,7 +437,7 @@ get_header(); ?>
             </div>
           </div>
           
-        <?php $index++; endwhile; wp_reset_query(); ?>
+        <?php $index++; endwhile; wp_reset_postdata(); ?>
 
       </div>
     </div>
@@ -457,7 +457,7 @@ get_header(); ?>
   );
 ?>
   <section id="wing-contact" class="section" style="<?php wing_generate_style_string( $style ); ?>">
-    <div class="overlay" style="<?php wing_generate_style_string( [ 'background-image' => 'url(' . wp_get_attachment_image_src( wing_get( $section['wing_contact']['background_image--id'] ), $image_size )[0] . ')' ] ); ?>"></div>
+    <div class="overlay" style="<?php wing_generate_style_string( [ 'background-image' => 'url(' . esc_url( wp_get_attachment_image_url( wing_get( $section['wing_contact']['background_image--id'] ), $image_size ) ) . ')' ] ); ?>"></div>
     <div class="container text-center">
       <div class="row">
         <div class="col-md text-md-end d-md-flex align-items-end justify-content-end mb-4 mb-md-0">

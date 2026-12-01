@@ -52,38 +52,56 @@ class Wing_Custom_Sections_Base {
    * @return void
    */
   private function update_settings() {
-    if ( isset( $_POST['wing_nonce'] ) ) {
+    if ( is_admin() && current_user_can( 'manage_options' ) ) {
       $section_settings = get_option( 'wing_section_settings', [] );
       
       foreach ( $this->sections as $section ) {
-        if ( wp_verify_nonce( $_POST['wing_nonce'], 'update_section_' . $section['id'] ) ) {
+        if ( wing_can_submit( 'update_section_' . $section['id'] ) ) {
 
           foreach ( $section['settings']['fields'] as $field ) {
-            $value = $_POST['wing_section_' . $section['id'] . '_' . $field];
+            $name = 'wing_section_' . $section['id'] . '_' . $field;
+            if ( ! isset( $_POST[ $name ] ) || ! is_string( $_POST[ $name ] ) ) {
+              continue;
+            }
+            $value = wing_post_string( $name );
 
             // Determine how the data should be sanitized.
             switch ( $field ) {
               case 'img_src':
               case 'bg_img_src':
+              case 'image--url':
+              case 'background_image--url':
                 $value = esc_url_raw( $value );
                 break;
 
+              case 'image--id':
+              case 'background_image--id':
+              case 'padding':
+                $value = wing_pixel_value( $value );
+                break;
+
+              case 'n_columns':
+                $value = in_array( $value, [ '', '1', '2', '3', '4' ], true ) ? $value : '';
+                break;
+
+              case 'background_color':
+                $value = sanitize_hex_color( $value ) ?? '';
+                break;
+
               case 'description':
-                $value = sanitize_textarea_field( stripslashes( $value ) );
+                $value = sanitize_textarea_field( $value );
                 break;
 
               default:
-                $value = sanitize_text_field( stripslashes( $value ) );
+                $value = sanitize_text_field( $value );
             }
 
             $section_settings[ $section['id'] ][ $field ] = $value;
           }
+          update_option( 'wing_section_settings', $section_settings );
           break;
-
         }
       }
-
-      update_option( 'wing_section_settings', $section_settings );
     }
   }
 

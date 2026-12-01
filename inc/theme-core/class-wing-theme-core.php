@@ -116,6 +116,7 @@ class Wing_Theme_Core {
    * @return void
    */
   public function render_license_management_page() {
+    self::activate_license();
     require_once WING_THEME_PATH . 'inc/theme-core/templates/license-activation.php';
   }
 
@@ -140,38 +141,75 @@ class Wing_Theme_Core {
     register_rest_route( 'flm/v1', '/update-license', [
       'methods' => 'POST',
       'callback' => [ $this, 'update_license_data' ],
-      'permission_callback' => function ( WP_REST_Request $request ) {
-        $rule_1 = $request['secret_key'] === WING_SPECIAL_SECRET_KEY;
-        $rule_2 = isset( $request['lic_status'] )   &&
-                  isset( $request['date_expiry'] )  &&
-                  isset( $request['license_key'] )  &&
-                  isset( $request['email'] )        &&
-                  isset( $request['registered_domains'] );
-
-        if ( $rule_1 && $rule_2 ) {
-          return true;
-        } else {
-          return false;
-        }
-      }
+      'permission_callback' => [ $this, 'authorize_license_callback' ]
     ]);
 
     register_rest_route( 'flm/v1', '/remove-domain', [
       'methods' => 'POST',
       'callback' => [ $this, 'remove_registered_domain' ],
-      'permission_callback' => function ( WP_REST_Request $request ) {
-        $rule_1 = $request['secret_key'] === WING_SPECIAL_SECRET_KEY;
-        $rule_2 = isset( $request['license_key'] ) && isset( $request['current_domain'] );
-
-        if ( $rule_1 && $rule_2 ) {
-          return true;
-        } else {
-          return false;
-        }
-      }
+      'permission_callback' => [ $this, 'authorize_license_callback' ]
     ]);
   }
   
+  /** Authenticate server callbacks using the configured shared secret. */
+  public function authorize_license_callback( WP_REST_Request $request ) {
+    $secret = $request['secret_key'];
+    return is_string( WING_SPECIAL_SECRET_KEY ) && WING_SPECIAL_SECRET_KEY !== '' &&
+      is_string( $secret ) && hash_equals( WING_SPECIAL_SECRET_KEY, $secret );
+  }
+
+  /** Validate the license fields before replacing local state. */
+  private static function normalize_license_data( $status, $expiry, $key, $email, $domains ) {
+    foreach ( [ $status, $expiry, $key, $email ] as $field ) {
+      if ( ! is_string( $field ) ) {
+        return new WP_Error( 'wing_invalid_license', 'Invalid license data.', [ 'status' => 400 ] );
+      }
+    }
+    $date = preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $expiry ) ? DateTime::createFromFormat( '!Y-m-d', $expiry ) : false;
+    if ( ! $date || $date->format( 'Y-m-d' ) !== $expiry || $key === '' || $status === '' || ! is_array( $domains ) ) {
+      return new WP_Error( 'wing_invalid_license', 'Invalid license data.', [ 'status' => 400 ] );
+    }
+    $normalized = [];
+    foreach ( $domains as $domain ) {
+      if ( ! is_string( $domain ) || trim( $domain ) === '' ) {
+        return new WP_Error( 'wing_invalid_domain', 'Invalid registered domain.', [ 'status' => 400 ] );
+      }
+      $normalized[] = sanitize_text_field( $domain );
+    }
+    return [
+      'status' => sanitize_text_field( $status ),
+      'date_expiry' => $expiry,
+      'lic_key' => sanitize_text_field( $key ),
+      'email' => sanitize_email( $email ),
+      'registered_domains' => $normalized
+    ];
+  }
+
+  /** Request the legacy licensing API over verified HTTPS. */
+  private static function request_license_server( $params ) {
+    if ( ! is_string( WING_SPECIAL_SECRET_KEY ) || WING_SPECIAL_SECRET_KEY === '' ||
+         ! is_string( WING_LICENSE_SERVER_URL ) || wp_parse_url( WING_LICENSE_SERVER_URL, PHP_URL_SCHEME ) !== 'https' ) {
+      return new WP_Error( 'wing_license_config', 'Configure the HTTPS licensing server URL and secret in wp-config.php.' );
+    }
+    $query = add_query_arg( array_map( 'rawurlencode', $params ), WING_LICENSE_SERVER_URL );
+    $response = wp_safe_remote_get( $query, [ 'timeout' => 20, 'sslverify' => true, 'redirection' => 0 ] );
+    if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) !== 200 ) {
+      return new WP_Error( 'wing_license_connection', 'Unable to contact the licensing server.' );
+    }
+    $data = json_decode( wp_remote_retrieve_body( $response ) );
+    if ( ! is_object( $data ) || ! isset( $data->result ) ) {
+      return new WP_Error( 'wing_license_response', 'Invalid response from the licensing server.' );
+    }
+    if ( $data->result !== 'success' ) {
+      return new WP_Error( 'wing_license_rejected', 'The licensing server rejected the request.' );
+    }
+    return $data;
+  }
+
+  private static function license_notice( $message, $success = false ) {
+    echo '<div id="message" class="notice ' . ( $success ? 'notice-success' : 'notice-error' ) . '"><p>' . esc_html( $message ) . '</p></div>';
+  }
+
   /**
    * Update license data locally whenever it has been updated on the license server.
    * This method also used to update the status of license expiration.
@@ -181,14 +219,12 @@ class Wing_Theme_Core {
    * @return mixed
    */
   public function update_license_data( WP_REST_Request $request ) {
-    update_option( 'wing_lic_data', [
-      'status'             => $request['lic_status'],
-      'date_expiry'        => $request['date_expiry'],
-      'lic_key'            => $request['license_key'],
-      'email'              => $request['email'],
-      'registered_domains' => $request['registered_domains']
-    ]);
-    
+    $data = self::normalize_license_data( $request['lic_status'], $request['date_expiry'], $request['license_key'], $request['email'], $request['registered_domains'] );
+    if ( is_wp_error( $data ) ) {
+      return $data;
+    }
+    update_option( 'wing_lic_data', $data );
+
     return rest_ensure_response( [ 'message' => 'License data was successfully updated!' ] );
   }
   
@@ -198,7 +234,14 @@ class Wing_Theme_Core {
    *
    * @return mixed
    */
-  public function remove_registered_domain() {
+  public function remove_registered_domain( WP_REST_Request $request ) {
+    $data = get_option( 'wing_lic_data' );
+    $current_domain = trim( str_replace( [ 'http://', 'https://', 'www.' ], '', get_home_url() ), '/' );
+    if ( ! is_string( $request['license_key'] ) || ! is_string( $request['current_domain'] ) ||
+         $request['current_domain'] !== $current_domain ||
+         ( ! empty( $data ) && ( $data['lic_key'] ?? '' ) !== $request['license_key'] ) ) {
+      return new WP_Error( 'wing_invalid_domain', 'License or domain does not match.', [ 'status' => 400 ] );
+    }
     delete_option( 'wing_lic_data' );
     
     return rest_ensure_response([
@@ -215,45 +258,28 @@ class Wing_Theme_Core {
    * @return void
    */
   public static function activate_license() {
-    if ( isset( $_POST['wing_nonce'] ) && wp_verify_nonce( $_POST['wing_nonce'], 'activate_license' ) ) {
-      $license_key    = sanitize_text_field( $_POST['wing_license_key'] );
-      $current_domain = trim( str_replace( [ 'http://', 'https://', 'www.' ], '', get_home_url() ), '/' );
-
-      $api_params = array(
-        'rest_route'        => '',
-        'slm_action'        => 'slm_activate',
-        'license_key'       => $license_key,
-        'registered_domain' => $current_domain,
-        'secret_key'        => WING_SPECIAL_SECRET_KEY
-      );
-
-      $query = esc_url_raw( add_query_arg( $api_params, WING_LICENSE_SERVER_URL ) );
-      $response = wp_remote_get( $query, [ 'timeout' => 20, 'sslverify' => false ] );
-
-      if ( is_wp_error( $response ) ) {
-        $message = $response->get_error_message();
-        echo '<div id="message" class="updated fade"><p>';
-        echo 'Error: ' . $message;
-  			echo '</p></div>';
-        return;
-      }
-      
-      $license_data = json_decode( wp_remote_retrieve_body( $response ) );
-
-      if ( $license_data->result === 'success' ) {
-        $query = self::update_local_license( $license_key );
-        
-        if ( $query ) {
-          echo '<div id="message" class="updated fade"><p>';
-          echo 'Selamat, tema Winter Glow Anda telah berhasil diaktivasi. Nikmati kemudahan mengelola website bersama Winter Glow!';
-          echo '</p></div>';
-        }        
-      }
-      else {
-        echo '<div id="message" class="updated fade"><p>';
-        echo 'Error: ' . $license_data->message;
-  			echo '</p></div>';
-      }
+    if ( ! wing_can_submit( 'activate_license' ) ) {
+      return;
+    }
+    $license_key = sanitize_text_field( wing_post_string( 'wing_license_key' ) );
+    if ( $license_key === '' ) {
+      self::license_notice( 'Please enter a license key.' );
+      return;
+    }
+    $current_domain = trim( str_replace( [ 'http://', 'https://', 'www.' ], '', get_home_url() ), '/' );
+    $result = self::request_license_server( [
+      'rest_route' => '',
+      'slm_action' => 'slm_activate',
+      'license_key' => $license_key,
+      'registered_domain' => $current_domain,
+      'secret_key' => WING_SPECIAL_SECRET_KEY
+    ] );
+    if ( is_wp_error( $result ) ) {
+      self::license_notice( $result->get_error_message() );
+      return;
+    }
+    if ( self::update_local_license( $license_key ) ) {
+      self::license_notice( 'Selamat, tema Winter Glow Anda telah berhasil diaktivasi. Nikmati kemudahan mengelola website bersama Winter Glow!', true );
     }
   }
 
@@ -267,39 +293,34 @@ class Wing_Theme_Core {
    * @return boolean
    */
   private static function update_local_license( $license_key ) {
-    $api_params = array(
-      'rest_route'  => '',
-      'slm_action'  => 'slm_check',
+    $data = self::request_license_server( [
+      'rest_route' => '',
+      'slm_action' => 'slm_check',
       'license_key' => $license_key,
-      'secret_key'  => WING_SPECIAL_SECRET_KEY
-    );
-
-    $query = esc_url_raw( add_query_arg( $api_params, WING_LICENSE_SERVER_URL ) );
-    $response = wp_remote_get( $query, [ 'timeout' => 20, 'sslverify' => false ] );
-
-    if ( is_wp_error( $response ) ){
-      $message = $response->get_error_message();
-      echo '<div id="message" class="updated fade"><p>';
-      echo 'Error: ' . $message;
-      echo '</p></div>';
+      'secret_key' => WING_SPECIAL_SECRET_KEY
+    ] );
+    if ( is_wp_error( $data ) ) {
+      self::license_notice( $data->get_error_message() );
       return false;
     }
-
-    $license_data = json_decode( wp_remote_retrieve_body( $response ) );
-
-    $registered_domains = [];
-    foreach ( $license_data->registered_domains as $domain ) {
-      $registered_domains[] = $domain->registered_domain;
+    $domains = [];
+    if ( ! isset( $data->registered_domains ) || ! is_array( $data->registered_domains ) ) {
+      self::license_notice( 'Invalid registered domains in licensing response.' );
+      return false;
     }
-    
-    update_option( 'wing_lic_data', [
-      'status'             => $license_data->status,
-      'date_expiry'        => $license_data->date_expiry,
-      'lic_key'            => $license_data->license_key,
-      'email'              => $license_data->email,
-      'registered_domains' => $registered_domains
-    ]);
-
+    foreach ( $data->registered_domains as $domain ) {
+      $domains[] = is_object( $domain ) ? ( $domain->registered_domain ?? null ) : null;
+    }
+    $license = self::normalize_license_data( $data->status ?? null, $data->date_expiry ?? null, $data->license_key ?? null, $data->email ?? null, $domains );
+    if ( is_wp_error( $license ) ) {
+      self::license_notice( $license->get_error_message() );
+      return false;
+    }
+    if ( $license['lic_key'] !== $license_key ) {
+      self::license_notice( 'The licensing response did not match the requested key.' );
+      return false;
+    }
+    update_option( 'wing_lic_data', $license );
     return true;
   }
 
@@ -367,10 +388,18 @@ class Wing_Theme_Guard {
     }
 
     $current_domain = trim( str_replace( [ 'http://', 'https://', 'www.' ], '', get_home_url() ), '/' );
-    $interval       = $today->diff( new DateTime( $license_data['date_expiry'] ) );
+    if ( ! is_array( $license_data ) || ! isset( $license_data['date_expiry'], $license_data['status'], $license_data['registered_domains'] ) ||
+         ! is_string( $license_data['date_expiry'] ) || ! is_array( $license_data['registered_domains'] ) ) {
+      return false;
+    }
+    $expiry = preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $license_data['date_expiry'] ) ? DateTime::createFromFormat( '!Y-m-d', $license_data['date_expiry'] ) : false;
+    if ( ! $expiry || $expiry->format( 'Y-m-d' ) !== $license_data['date_expiry'] ) {
+      return false;
+    }
+    $interval = $today->diff( $expiry );
 
     $is_active       = $license_data['status'] === 'active' ? true : false;
-    $is_valid_domain = in_array( $current_domain, $license_data['registered_domains'] );
+    $is_valid_domain = in_array( $current_domain, $license_data['registered_domains'], true );
     $is_not_expired  = $interval->format( '%R' ) === '+'; // Greater than today
     
     if ( $is_active && $is_not_expired && $is_valid_domain ) {
@@ -381,9 +410,13 @@ class Wing_Theme_Guard {
   }
 }
 
-define( 'WING_LICENSE_SERVER_URL', 'https://license.fdcodestudio.my.id' );
-define( 'WING_SPECIAL_SECRET_KEY', '77217A25432A462D4A404E635266556A' );
+// Set these constants in wp-config.php for licensed installations.
+if ( ! defined( 'WING_LICENSE_SERVER_URL' ) ) {
+  define( 'WING_LICENSE_SERVER_URL', '' );
+}
+if ( ! defined( 'WING_SPECIAL_SECRET_KEY' ) ) {
+  define( 'WING_SPECIAL_SECRET_KEY', '' );
+}
 
 Wing_Theme_Core::set_installation_date();
-Wing_Theme_Core::activate_license();
 new Wing_Theme_Core();

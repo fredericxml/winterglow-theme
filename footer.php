@@ -29,9 +29,9 @@
   );
   
   if ( Wing_Theme_Guard::is_safe() ) :
-    $wa_link = sprintf( 'https://api.whatsapp.com/send?phone=%s&text=%s', $theme_settings['wa_chat_button']['number'], $theme_settings['wa_chat_button']['message'] );
+    $wa_link = add_query_arg( [ 'phone' => $theme_settings['wa_chat_button']['number'], 'text' => rawurlencode( $theme_settings['wa_chat_button']['message'] ) ], 'https://api.whatsapp.com/send' );
 ?>
-    <a href="<?php echo $wa_link; ?>" class="footer-btn wa-chat-btn" style="<?php wing_generate_style_string( $style ); ?>" target="_blank" rel="nofollow noreferrer">
+    <a href="<?php echo esc_url( $wa_link ); ?>" class="footer-btn wa-chat-btn" style="<?php wing_generate_style_string( $style ); ?>" target="_blank" rel="nofollow noreferrer">
   <?php else : ?>
     <a href="#!" class="footer-btn wa-chat-btn" style="<?php wing_generate_style_string( $style ); ?>">
   <?php endif; ?>

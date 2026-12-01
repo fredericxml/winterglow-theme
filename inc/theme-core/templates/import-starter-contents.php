@@ -7,7 +7,7 @@
   
   <p>Meskipun konten demo diimpor secara otomatis ketika template diinstal pertama kali, Anda mungkin perlu mengimpor kembali konten demo karena hal tertentu (misalnya semua konten terhapus secara tidak sengaja).</p>
   
-  <p>Jika itu terjadi, Anda dapat mengimpor kembali konten tersebut. Namun perlu <b>diperhatikan</b> bahwa jika Anda sudah pernah mengupdate konten Anda sebelumnya, proses ini bisa <b>menimpa</b> konten tersebut. Tekan tombol <b>Import Sekarang</b> untuk memulai proses impor.</p>
+  <p>Jika itu terjadi, Anda dapat mengimpor kembali konten tersebut. Namun perlu <b>diperhatikan</b> bahwa jika Anda sudah pernah mengupdate konten Anda sebelumnya, proses ini dapat <b>mengatur ulang</b> pengaturan tema. Konten demo yang masih dikenali akan digunakan kembali, dan konten demo yang hilang akan dibuat ulang. Tekan tombol <b>Import Sekarang</b> untuk memulai proses impor.</p>
 
   <p>NB: Setelah tombol ditekan, proses impor akan langsung berjalan.</p>
 

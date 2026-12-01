@@ -4,10 +4,10 @@
   /**
    * Adjust other elements when navbar is fixed top.
    */
-  if (
+  if (document.querySelector('main') && (
     document.querySelector('body:not(.home) .navbar.fixed-top') ||
     document.querySelector('.navbar.fixed-top:not(.navbar-transparent)')
-  ) {
+  )) {
     const navbar = document.getElementsByClassName('navbar')[0];
     const mainElement = document.getElementsByTagName('main')[0];
 
@@ -24,7 +24,7 @@
    */
   if (document.querySelector('.navbar.navbar-transparent')) {
     
-    if (document.querySelector('.navbar:not(.fixed-top)')) {
+    if (document.querySelector('main') && document.querySelector('.navbar:not(.fixed-top)')) {
       const mainElement = document.getElementsByTagName('main')[0];
 
       ['load', 'resize'].forEach(function(event) {
@@ -118,14 +118,17 @@
   /**
    * Initialize slider for banner section.
    */
-  if (document.getElementById('wing-banner')) {
+  if (typeof Splide !== 'undefined' && document.querySelector('#banner-slider .splide__slide')) {
     const splide = new Splide('#banner-slider', {
       speed: 500,
       height: 700
     }).mount();
 
-    const heroTitle = document.querySelector('#wing-banner .banner-title').innerText;
-    document.getElementById('hero-title').innerHTML = heroTitle;
+    const bannerTitle = document.querySelector('#wing-banner .banner-title');
+    const heroTitle = document.getElementById('hero-title');
+    if (bannerTitle && heroTitle) {
+      heroTitle.textContent = bannerTitle.innerText;
+    }
 
     const slideCount = splide.Components.Slides.getLength(true);
     if (slideCount === 1) {
@@ -139,7 +142,7 @@
   /**
    * Initialize slider for testimonial section.
    */
-  if (document.getElementById('wing-testimonial')) {
+  if (typeof Splide !== 'undefined' && document.querySelector('#testimonial-slider .splide__slide')) {
     const slider = document.getElementById('testimonial-slider');
     const columnCount = slider.getAttribute('data-column');
 

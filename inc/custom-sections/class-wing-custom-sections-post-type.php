@@ -99,31 +99,26 @@ class Wing_Custom_Sections_Post_Type extends Wing_Custom_Sections_Base {
    * @return void
    */
   public function save_meta_data( $post_id ) {
-    if ( isset( $_POST['wing_nonce'] ) ) {
-      $meta_data = get_post_meta( $post_id, 'wing_section_meta' );
-
-      foreach ( $this->sections as $section ) {
-        if ( wp_verify_nonce( $_POST['wing_nonce'], 'update_section_' . $section['id'] . '_meta' ) ) {
-          foreach ( $section['meta_box']['fields'] as $field => $field_name ) {
-            $value = $_POST['wing_section_' . $section['id'] . '_meta_' . $field];
-
-            // Determine how the data should be sanitized.
-            switch ( $field ) {
-              case 'fontawesome_icon_class':
-                $value = sanitize_text_field( $value );
-                break;
-
-              default:
-                $value = sanitize_text_field( $value );
-            }
-
-            $meta_data[0][0][ $field ] = $value;
-          }
-          break;
-        }
+    if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ||
+         ! current_user_can( 'manage_options' ) || ! current_user_can( 'edit_post', $post_id ) ) {
+      return;
+    }
+    foreach ( $this->sections as $section ) {
+      if ( get_post_type( $post_id ) !== $section['id'] || empty( $section['meta_box']['fields'] ) ||
+           ! wing_can_submit( 'update_section_' . $section['id'] . '_meta' ) ) {
+        continue;
       }
-
-      update_post_meta( $post_id, 'wing_section_meta', $meta_data[0] );
+      $meta = wing_section_meta( $post_id );
+      foreach ( $section['meta_box']['fields'] as $field => $field_name ) {
+        $name = 'wing_section_' . $section['id'] . '_meta_' . $field;
+        if ( ! isset( $_POST[ $name ] ) || ! is_string( $_POST[ $name ] ) ) {
+          continue;
+        }
+        $value = wing_post_string( $name );
+        $meta[ $field ] = in_array( $field, [ 'button_link', 'link' ], true ) ? esc_url_raw( $value ) : sanitize_text_field( $value );
+      }
+      update_post_meta( $post_id, 'wing_section_meta', wp_slash( [ $meta ] ) );
+      break;
     }
   }
 
@@ -140,7 +135,7 @@ class Wing_Custom_Sections_Post_Type extends Wing_Custom_Sections_Base {
     }
     
     $section   = $metabox['args'];
-    $meta_data = wing_get( get_post_meta( $post->ID, 'wing_section_meta' )[0][0], [] );
+    $meta_data = wing_section_meta( $post->ID );
     
     require_once WING_THEME_PATH . 'inc/custom-sections/templates/metabox-form.php';
   }
@@ -182,11 +177,11 @@ class Wing_Custom_Sections_Post_Type extends Wing_Custom_Sections_Base {
         
         // This column contains single-line text from the metabox.
         if ( isset( $section['post_columns']['meta'] ) ) {
-          $meta_data = get_post_meta( $post_id, 'wing_section_meta' )[0][0];
+          $meta_data = wing_section_meta( $post_id );
 
           foreach ( $section['post_columns']['meta'] as $field => $field_name ) {
             if ( $column === $field ) {
-              echo ( ! empty( $meta_data[ $field ] ) ) ? $meta_data[ $field ] : '—';
+              echo ( ! empty( $meta_data[ $field ] ) ) ? esc_html( $meta_data[ $field ] ) : '—';
             }
           }
         }
@@ -199,7 +194,7 @@ class Wing_Custom_Sections_Post_Type extends Wing_Custom_Sections_Base {
           if ( strlen( $post_data->post_content ) > 50 ) {
             $content .= ' […]';
           }
-          echo ( ! empty( $content ) ) ? $content : '—';
+          echo ( ! empty( $content ) ) ? esc_html( $content ) : '—';
         }
       }, 10, 2 );
     }

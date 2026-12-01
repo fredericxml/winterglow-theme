@@ -36,16 +36,16 @@
 ?>
 <nav class="navbar navbar-expand-lg navbar-light bg-light shadow-sm <?php echo $fixed . $transparent; ?>">
   <div class="container">
-    <a href="<?php echo home_url(); ?>" class="navbar-brand">
+    <a href="<?php echo esc_url( home_url() ); ?>" class="navbar-brand">
       <?php
         $custom_logo_id = get_theme_mod( 'custom_logo' );
         $custom_logo    = wp_get_attachment_image_src( $custom_logo_id , 'full' );
 
         if ( has_custom_logo() ) {
-          echo '<img src="' . esc_url( $custom_logo[0] ) . '" alt="' . get_bloginfo( 'name' ) . '" height="30" class="d-inline-block align-text-top">';
+          echo '<img src="' . esc_url( $custom_logo[0] ) . '" alt="' . esc_attr( get_bloginfo( 'name' ) ) . '" height="30" class="d-inline-block align-text-top">';
         }
         if ( get_theme_mod( 'header_text' ) || ! has_custom_logo() ) {
-          echo '<span class="ms-1">' . get_bloginfo( 'name' ) . '</span>';
+          echo '<span class="ms-1">' . esc_html( get_bloginfo( 'name' ) ) . '</span>';
         }
       ?>
     </a>
@@ -75,7 +75,7 @@
           if ( get_theme_mod( 'wing_navbar_button--show_button' ) ) :
         ?>
           <div class="d-flex pt-4 pt-lg-0 ps-lg-3">
-            <a href="<?php echo ( get_theme_mod( 'wing_navbar_button--link', '#wing-contact' ) ); ?>" class="navbar-button btn">
+            <a href="<?php echo esc_url( get_theme_mod( 'wing_navbar_button--link', '#wing-contact' ) ); ?>" class="navbar-button btn">
               <?php echo esc_html( get_theme_mod( 'wing_navbar_button--text', 'Contact Us' ) ); ?>
             </a>
           </div>

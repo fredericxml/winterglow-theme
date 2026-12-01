@@ -52,36 +52,45 @@ class Wing_Customizer {
    */
   public function register_setting( $wp_customize ) { 
     $wp_customize->add_setting( 'wing_navbar_fixed', [
+      'sanitize_callback' => 'rest_sanitize_boolean',
       'default' => false
     ]);
     $wp_customize->add_setting( 'wing_navbar_transparent', [
+      'sanitize_callback' => 'rest_sanitize_boolean',
       'default' => false
     ]);
 
 
     $wp_customize->add_setting( 'wing_theme_color_primary', [
+      'sanitize_callback' => 'sanitize_hex_color',
       'default' => '#0d6efd'
     ]);
     $wp_customize->add_setting( 'wing_theme_color_secondary', [
+      'sanitize_callback' => 'sanitize_hex_color',
       'default' => '#0dcaf0'
     ]);
     $wp_customize->add_setting( 'wing_theme_color_background', [
+      'sanitize_callback' => 'sanitize_hex_color',
       'default' => '#e7f1ff'
     ]);
 
 
     $wp_customize->add_setting( 'wing_navbar_button--show_button', [
+      'sanitize_callback' => 'rest_sanitize_boolean',
       'default' => false
     ]);
     $wp_customize->add_setting( 'wing_navbar_button--text', [
+      'sanitize_callback' => 'sanitize_text_field',
       'default' => 'Contact Us'
     ]);
     $wp_customize->add_setting( 'wing_navbar_button--link', [
+      'sanitize_callback' => function ( $value ) { return esc_url_raw( $value ); },
       'default' => '#wing-contact'
     ]);
   
 
     $wp_customize->add_setting( 'wing_copyright_text', [
+      'sanitize_callback' => 'sanitize_textarea_field',
       'default' => '2022 Winter Glow. All Rights Reserved. Designed by FD Code Studio.'
     ]);
   }
@@ -149,9 +158,9 @@ class Wing_Customizer {
    * @return void
    */
   public function wing_generate_customizer_css() {
-    $primary    = get_theme_mod( 'wing_theme_color_primary', '#0d6efd' );
-    $secondary  = get_theme_mod( 'wing_theme_color_secondary', '#0dcaf0' );
-    $background = get_theme_mod( 'wing_theme_color_background', '#e7f1ff' );
+    $primary    = sanitize_hex_color( get_theme_mod( 'wing_theme_color_primary', '#0d6efd' ) ) ?: '#0d6efd';
+    $secondary  = sanitize_hex_color( get_theme_mod( 'wing_theme_color_secondary', '#0dcaf0' ) ) ?: '#0dcaf0';
+    $background = sanitize_hex_color( get_theme_mod( 'wing_theme_color_background', '#e7f1ff' ) ) ?: '#e7f1ff';
 
     echo '<style>
       :root {

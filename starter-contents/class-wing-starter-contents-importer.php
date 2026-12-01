@@ -15,104 +15,147 @@ if ( ! function_exists( 'wp_generate_attachment_metadata' ) ) {
 }
 
 class Wing_Starter_Contents_Importer {
-  /**
-   * Runner
-   */
+  /** Run one import at a time and return a WordPress error on failure. */
   public static function run() {
-    self::import_pages();
-    self::import_nav_settings();
-    self::import_nav_menu();
-    self::import_theme_settings();
-    self::import_section_settings();
-    self::import_custom_post_data();
+    if ( ! add_option( 'wing_starter_import_lock', '1', '', 'no' ) ) {
+      return new WP_Error( 'wing_import_busy', __( 'Demo import is already running.', 'wing' ) );
+    }
+
+    try {
+      self::import_pages();
+      self::import_nav_settings();
+      self::import_nav_menu();
+      self::import_theme_settings();
+      self::import_section_settings();
+      self::import_custom_post_data();
+      return true;
+    } catch ( RuntimeException $error ) {
+      return new WP_Error( 'wing_import_failed', $error->getMessage() );
+    } finally {
+      delete_option( 'wing_starter_import_lock' );
+    }
   }
 
-  /**
-   * Import home and blog page. Then set thumbnail for the "Hello world!"
-   * example post.
-   *
-   * @return void
-   */
+  private static function require_id( $result ) {
+    if ( is_wp_error( $result ) || ! is_numeric( $result ) || (int) $result <= 0 ) {
+      throw new RuntimeException( __( 'Demo content could not be saved. Please retry the import.', 'wing' ) );
+    }
+    return (int) $result;
+  }
+
+  /** Find previously imported content by its stable demo identifier. */
+  private static function find_demo( $type, $key ) {
+    $ids = get_posts( [
+      'post_type' => $type, 'post_status' => $type === 'attachment' ? 'inherit' : 'any',
+      'posts_per_page' => 1, 'fields' => 'ids', 'orderby' => 'ID', 'order' => 'ASC',
+      'meta_key' => '_wing_demo_key', 'meta_value' => $key,
+      'suppress_filters' => true,
+    ] );
+    return $ids ? (int) $ids[0] : 0;
+  }
+
+  /** Reuse managed posts; leave existing edits intact on re-import. */
+  private static function import_post( $key, $data, $legacy_id = 0 ) {
+    $id = self::find_demo( $data['post_type'], $key );
+    if ( ! $id && $legacy_id ) {
+      $id = $legacy_id;
+      update_post_meta( $id, '_wing_demo_key', $key );
+    }
+    if ( $id ) {
+      return $id;
+    }
+    $data['meta_input']['_wing_demo_key'] = $key;
+    return self::require_id( wp_insert_post( wp_slash( $data ), true ) );
+  }
+
+  private static function legacy_page( $option, $title, $template = '' ) {
+    $page_id = (int) get_option( $option );
+    $page = $page_id > 0 ? get_post( $page_id ) : null;
+    if ( ! $page || $page->post_type !== 'page' || $page->post_status !== 'publish' ||
+         $page->post_title !== $title || $page->post_content !== '' ||
+         get_post_meta( $page->ID, '_wing_demo_key', true ) ||
+         ( $template && get_page_template_slug( $page->ID ) !== $template ) ) {
+      return 0;
+    }
+    return (int) $page->ID;
+  }
+
   private static function import_pages() {
+    $home = self::import_post( 'page:home', [
+      'post_title' => 'Home', 'post_type' => 'page', 'post_status' => 'publish',
+      'ping_status' => 'closed', 'comment_status' => 'closed',
+      'page_template' => 'custom-templates/default-home.php',
+    ], self::legacy_page( 'page_on_front', 'Home', 'custom-templates/default-home.php' ) );
+    $blog = self::import_post( 'page:blog', [
+      'post_title' => 'Blog', 'post_type' => 'page', 'post_status' => 'publish',
+      'ping_status' => 'closed', 'comment_status' => 'closed',
+    ], self::legacy_page( 'page_for_posts', 'Blog' ) );
+
+    update_option( 'page_on_front', $home );
+    update_option( 'page_for_posts', $blog );
     update_option( 'show_on_front', 'page' );
 
-    $home_page_id = wp_insert_post([
-      'post_title' => 'Home',
-      'post_type' => 'page',
-      'post_status' => 'publish',
-      'ping_status' => 'close',
-      'comment_status' => 'close',
-      'page_template' => 'custom-templates/default-home.php'
-    ]);
-    update_option( 'page_on_front', $home_page_id );
-  
-    $blog_page_id = wp_insert_post([
-      'post_title' => 'Blog',
-      'post_type' => 'page',
-      'post_status' => 'publish',
-      'ping_status' => 'close',
-      'comment_status' => 'close'
-    ]);
-    update_option( 'page_for_posts', $blog_page_id );
-
-    // Set thumbnail for the "Hello world!" example post.
-    set_post_thumbnail( 1, self::insert_attachment( 'blog-sample.jpg' ) );
+    $sample = get_post( 1 );
+    if ( $sample && $sample->post_type === 'post' && $sample->post_title === 'Hello world!' && ! has_post_thumbnail( 1 ) ) {
+      $thumbnail = self::insert_attachment( 'blog-sample.jpg' );
+      set_post_thumbnail( 1, $thumbnail );
+      if ( (int) get_post_thumbnail_id( 1 ) !== $thumbnail ) {
+        throw new RuntimeException( __( 'Demo thumbnail could not be saved.', 'wing' ) );
+      }
+    }
   }
-  
-  /**
-   * Import nav settings.
-   *
-   * @return void
-   */
+
   private static function import_nav_settings() {
+    $logo = self::insert_attachment( 'site-logo.png' );
     set_theme_mod( 'header_text', 0 );
-    set_theme_mod( 'custom_logo', self::insert_attachment( 'site-logo.png' ) );
+    set_theme_mod( 'custom_logo', $logo );
     set_theme_mod( 'wing_navbar_button--show_button', true );
   }
-  
-  /**
-   * Import nav menu.
-   *
-   * @return void
-   */
+
   private static function import_nav_menu() {
-    $nav_menu_id = wp_create_nav_menu( 'Primary Menu' );
-   
-    wp_update_nav_menu_item( $nav_menu_id, 0, [
-      'menu-item-title'  => 'Home',
-      'menu-item-url'    => home_url( '/#' ), 
-      'menu-item-status' => 'publish'
-    ]);
-    wp_update_nav_menu_item( $nav_menu_id, 0, [
-      'menu-item-title'  => 'Service',
-      'menu-item-url'    => home_url( '/#wing-service' ), 
-      'menu-item-status' => 'publish'
-    ]);
-    wp_update_nav_menu_item( $nav_menu_id, 0, [
-      'menu-item-title'  => 'Product',
-      'menu-item-url'    => home_url( '/#wing-product' ), 
-      'menu-item-status' => 'publish'
-    ]);
-    wp_update_nav_menu_item( $nav_menu_id, 0, [
-      'menu-item-title'  => 'Testimonial',
-      'menu-item-url'    => home_url( '/#wing-testimonial' ), 
-      'menu-item-status' => 'publish'
-    ]);
-    wp_update_nav_menu_item( $nav_menu_id, 0, [
-      'menu-item-title'  => 'Team',
-      'menu-item-url'    => home_url( '/#wing-team' ), 
-      'menu-item-status' => 'publish'
-    ]);
-    wp_update_nav_menu_item( $nav_menu_id, 0, [
-      'menu-item-title'  => 'Client',
-      'menu-item-url'    => home_url( '/#wing-client' ), 
-      'menu-item-status' => 'publish'
-    ]);
-    wp_update_nav_menu_item( $nav_menu_id, 0, [
-      'menu-item-title'  => 'Blog',
-      'menu-item-url'    => get_permalink( get_option( 'page_for_posts' ) ), 
-      'menu-item-status' => 'publish'
-    ]);
+    $menu = wp_get_nav_menu_object( 'Primary Menu' );
+    $menu_id = $menu ? (int) $menu->term_id : self::require_id( wp_create_nav_menu( 'Primary Menu' ) );
+    $existing = wp_get_nav_menu_items( $menu_id ) ?: [];
+    $items = [
+      'Home' => home_url( '/#' ),
+      'Service' => home_url( '/#wing-service' ),
+      'Product' => home_url( '/#wing-product' ),
+      'Testimonial' => home_url( '/#wing-testimonial' ),
+      'Team' => home_url( '/#wing-team' ),
+      'Client' => home_url( '/#wing-client' ),
+      'Blog' => get_permalink( get_option( 'page_for_posts' ) ),
+    ];
+    foreach ( $items as $title => $url ) {
+      $key = 'menu:' . strtolower( $title );
+      $found = false;
+      foreach ( $existing as $item ) {
+        $stored_key = get_post_meta( $item->ID, '_wing_demo_key', true );
+        if ( $stored_key === $key ) {
+          // Refresh an unchanged managed link when the demo page URL changes.
+          $previous_url = get_post_meta( $item->ID, '_wing_demo_url', true );
+          if ( $previous_url && $item->url === $previous_url && $previous_url !== $url ) {
+            update_post_meta( $item->ID, '_menu_item_url', $url );
+            update_post_meta( $item->ID, '_wing_demo_url', $url );
+          }
+          $found = true;
+          break;
+        }
+        if ( ! $stored_key && $item->title === $title && $item->url === $url ) {
+          update_post_meta( $item->ID, '_wing_demo_key', $key );
+          update_post_meta( $item->ID, '_wing_demo_url', $url );
+          $found = true;
+          break;
+        }
+      }
+      if ( ! $found ) {
+        $id = self::require_id( wp_update_nav_menu_item( $menu_id, 0, [
+          'menu-item-title' => $title, 'menu-item-url' => $url,
+          'menu-item-status' => 'publish', 'menu-item-type' => 'custom',
+        ] ) );
+        update_post_meta( $id, '_wing_demo_key', $key );
+        update_post_meta( $id, '_wing_demo_url', $url );
+      }
+    }
   }
 
   /**
@@ -149,7 +192,7 @@ class Wing_Starter_Contents_Importer {
     // WhatsApp Chat Button
     $theme_settings['wa_chat_button'] = [
       'show_button' => true,
-      'number'      => '6282362361344',
+      'number'      => '12025550144',
       'message'     => 'Halo Min, ...',
       'size'        => '',
       'position'    => ''
@@ -219,7 +262,7 @@ class Wing_Starter_Contents_Importer {
       'wing_contact' => array(
         'title' => 'Let\'s Work Together',
         'subtitle' => 'CONTACT US',
-        'description' => "Office address: 2880 Broadway, New York, NY 10025, USA\n\nPhone number: +62 823 6236 1344\n\nEmail : fdcodestudio@gmail.com",
+        'description' => "Office address: 123 Example Street, Example City\n\nPhone number: +1 202 555 0144\n\nEmail : contact@example.com",
         'background_color' => '#efefef',
         'background_image--id' => $contact_background_image['id'],
         'background_image--url' => $contact_background_image['url']
@@ -432,8 +475,8 @@ class Wing_Starter_Contents_Importer {
             'meta' => [ 'link' => '#' ]
           ],
           [
-            'title' => 'Niagahoster',
-            'thumbnail' => self::insert_attachment( 'client-niagahoster.png' ),
+            'title' => 'Logoipsum',
+            'thumbnail' => self::insert_attachment( 'client-6.png' ),
             'meta' => [ 'link' => '#' ]
           ],
           [
@@ -464,13 +507,13 @@ class Wing_Starter_Contents_Importer {
     // For each section
     foreach ( $sections as $section ) {
       // For each post in the section
-      foreach ( $section['posts'] as $post ) {
+      foreach ( $section['posts'] as $index => $post ) {
         $postarr = array(
           'post_type' => $section['id'],
           'post_title' => $post['title'],
           'post_status' => 'publish',
-          'ping_status' => 'close',
-          'comment_status' => 'close',
+          'ping_status' => 'closed',
+          'comment_status' => 'closed',
         );
 
         if ( isset( $section['content'] ) ) {
@@ -480,45 +523,94 @@ class Wing_Starter_Contents_Importer {
           $postarr['meta_input'] = [ 'wing_section_meta' => [ $post['meta'] ] ];
         }
 
-        // Insert post
-        $post_id = wp_insert_post( $postarr );
-
-        // Set thumbnail if there is one
-        if ( isset( $post['thumbnail'] ) ) {
+        $key = $section['id'] . ':' . $index;
+        $post_id = self::find_demo( $postarr['post_type'], $key );
+        if ( ! $post_id ) {
+          $post_id = self::import_post( $key, $postarr, self::legacy_section_post( $postarr, $post ) );
+        }
+        if ( isset( $post['thumbnail'] ) && ! has_post_thumbnail( $post_id ) ) {
           set_post_thumbnail( $post_id, $post['thumbnail'] );
+          if ( (int) get_post_thumbnail_id( $post_id ) !== (int) $post['thumbnail'] ) {
+            throw new RuntimeException( __( 'Demo thumbnail could not be saved.', 'wing' ) );
+          }
         }
       }
     }
   }
 
-  /**
-   * Insert attachment and get the ID with URL.
-   *
-   * @return mixed
-   */
+  /** Recognize an unchanged legacy demo post, never an ambiguous match. */
+  private static function legacy_section_post( $data, $demo ) {
+    $matches = [];
+    foreach ( get_posts( [ 'post_type' => $data['post_type'], 'post_status' => 'publish',
+      'title' => $data['post_title'], 'posts_per_page' => -1 ] ) as $candidate ) {
+      if ( get_post_meta( $candidate->ID, '_wing_demo_key', true ) ||
+           $candidate->post_content !== ( $data['post_content'] ?? '' ) ||
+           ( isset( $demo['meta'] ) && get_post_meta( $candidate->ID, 'wing_section_meta', true ) !== [ $demo['meta'] ] ) ||
+           ( isset( $demo['thumbnail'] ) && (int) get_post_thumbnail_id( $candidate->ID ) !== (int) $demo['thumbnail'] ) ) {
+        continue;
+      }
+      $matches[] = (int) $candidate->ID;
+    }
+    return count( $matches ) === 1 ? $matches[0] : 0;
+  }
+
   private static function insert_attachment( $filename, $get_url = false ) {
-    $path   = WING_THEME_PATH . 'starter-contents/images/' . $filename;
-    $upload = wp_upload_bits( $filename, null, file_get_contents( $path ) );
-
-    if ( $upload['error'] ) {
-      echo 'Failed uploading: ' . $upload['error'];
+    $path = WING_THEME_PATH . 'starter-contents/images/' . $filename;
+    $key = 'media:' . $filename;
+    $id = self::find_demo( 'attachment', $key );
+    if ( $id && ! is_readable( get_attached_file( $id ) ) ) {
+      delete_post_meta( $id, '_wing_demo_key', $key );
+      $id = 0;
     }
-
-    $attachment_id = wp_insert_attachment([  
-      'guid' => $upload['url'],
-      'post_mime_type' => $upload['type']
-    ], $upload['file'] );
-
-    // Generate sub-sizes of the image.
-    wp_update_attachment_metadata( $attachment_id, wp_generate_attachment_metadata( $attachment_id, $upload['file'] ) );
-
-    if ( $get_url ) {
-      return array(
-        'id'  => $attachment_id,
-        'url' => $upload['url']
-      );
-    } else {
-      return $attachment_id;
+    if ( ! $id ) {
+      $contents = is_readable( $path ) ? file_get_contents( $path ) : false;
+      if ( false === $contents ) {
+        throw new RuntimeException( __( 'A bundled demo image could not be read.', 'wing' ) );
+      }
+      // Reuse an exact legacy image without taking ownership of unrelated media.
+      $matches = [];
+      foreach ( get_posts( [ 'post_type' => 'attachment', 'post_status' => 'inherit',
+        'posts_per_page' => -1, 'meta_key' => '_wp_attached_file',
+        'meta_value' => pathinfo( $filename, PATHINFO_FILENAME ), 'meta_compare' => 'LIKE' ] ) as $candidate ) {
+        $file = wp_get_original_image_path( $candidate->ID ) ?: get_attached_file( $candidate->ID );
+        if ( ! get_post_meta( $candidate->ID, '_wing_demo_key', true ) && $file && is_readable( $file ) &&
+             hash_file( 'sha256', $file ) === hash( 'sha256', $contents ) ) {
+          $matches[] = (int) $candidate->ID;
+        }
+      }
+      if ( count( $matches ) === 1 ) {
+        $id = $matches[0];
+        update_post_meta( $id, '_wing_demo_key', $key );
+      } else {
+        $upload = wp_upload_bits( $filename, null, $contents );
+        if ( ! empty( $upload['error'] ) || empty( $upload['file'] ) || empty( $upload['url'] ) ) {
+          throw new RuntimeException( __( 'A demo image could not be uploaded.', 'wing' ) );
+        }
+        $attachment = wp_insert_attachment( [
+          'guid' => $upload['url'], 'post_mime_type' => $upload['type'],
+          'meta_input' => [ '_wing_demo_key' => $key ],
+        ], $upload['file'], 0, true );
+        if ( is_wp_error( $attachment ) || ! $attachment ) {
+          wp_delete_file( $upload['file'] );
+        }
+        $id = self::require_id( $attachment );
+      }
     }
+    $file = get_attached_file( $id );
+    if ( ! wp_get_attachment_metadata( $id ) ) {
+      $metadata = wp_generate_attachment_metadata( $id, $file );
+      if ( is_wp_error( $metadata ) || empty( $metadata ) ) {
+        throw new RuntimeException( __( 'Demo image metadata could not be generated.', 'wing' ) );
+      }
+      wp_update_attachment_metadata( $id, $metadata );
+      if ( ! wp_get_attachment_metadata( $id ) ) {
+        throw new RuntimeException( __( 'Demo image metadata could not be saved.', 'wing' ) );
+      }
+    }
+    $url = wp_get_attachment_url( $id );
+    if ( ! $url ) {
+      throw new RuntimeException( __( 'Demo image URL is unavailable.', 'wing' ) );
+    }
+    return $get_url ? [ 'id' => $id, 'url' => $url ] : $id;
   }
 }

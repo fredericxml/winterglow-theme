@@ -11,81 +11,52 @@
 defined( 'ABSPATH' ) || exit;
 
 class Wing_Starter_Contents_Controller {
-  /**
-   * Constructor
-   */
+  private $request_error;
   public function __construct() {
-    self::do_first_contents_import();
-    self::starter_contents_import_handler();
-    // self::contents_cleaner();
+    add_action( 'admin_init', [ $this, 'handle_imports' ] );
+    add_action( 'admin_notices', [ $this, 'render_notice' ] );
   }
 
-  /**
-   * Only do the importing when the theme has been activated and
-   * this installation has never done any import. We need to update
-   * has_imported status first to avoid this function being called twice.
-   *
-   * @return void
-   */
-  private static function do_first_contents_import() {
-    if ( ! get_option( 'wing_has_imported_starter_contents' ) ) {
-      update_option( 'wing_has_imported_starter_contents', true );
-      Wing_Starter_Contents_Importer::run();
-      wp_redirect( admin_url( 'admin.php?page=wing-license-management' ) );
+  public function handle_imports() {
+    if ( ! current_user_can( 'manage_options' ) || wp_doing_ajax() ) {
+      return;
     }
-  }
-  
-  /**
-   * Starter contents import handler. This method handles
-   * the submission from contents importer form page.
-   *
-   * @return void
-   */
-  private static function starter_contents_import_handler() {
-    if ( isset( $_POST['wing_nonce'] ) && wp_verify_nonce( $_POST['wing_nonce'], 'import_starter_contents' ) ) {
-      Wing_Starter_Contents_Importer::run();
+    $manual = wing_can_submit( 'import_starter_contents' );
+    $first = ! get_option( 'wing_has_imported_starter_contents' );
+    if ( ! $manual && ( ! $first || get_option( 'wing_starter_import_error' ) ) ) {
+      return;
     }
-  }
-
-  /**
-   * Clear custom sections.
-   *
-   * @return void
-   */
-  private static function contents_cleaner() {
-    global $wpdb;
-
-    $sections = [
-      'about_us',
-      'banner',
-      'client',
-      'contact',
-      'fact',
-      'faq',
-      'product',
-      'service',
-      'team',
-      'testimonial'
-    ];
-
-    $sections_string = '';
-    $sections_count = count( $sections );
-    
-    for ( $i = 0; $i < $sections_count; $i++ ) {
-      $sections_string .= "'wing_" . $sections[$i] . "'";
-
-      if ( $i < $sections_count - 1 ) {
-        $sections_string .= ',';
+    $result = Wing_Starter_Contents_Importer::run();
+    if ( is_wp_error( $result ) ) {
+      if ( $result->get_error_code() === 'wing_import_busy' ) {
+        if ( $manual ) {
+          $this->request_error = $result->get_error_message();
+        }
+      } else {
+        update_option( 'wing_starter_import_error', $result->get_error_message(), false );
       }
+      return;
     }
+    update_option( 'wing_has_imported_starter_contents', true );
+    delete_option( 'wing_starter_import_error' );
+    if ( $manual ) {
+      add_action( 'admin_notices', function () {
+        echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Demo content imported successfully.', 'wing' ) . '</p></div>';
+      } );
+    } elseif ( $first ) {
+      wp_safe_redirect( admin_url( 'admin.php?page=wing-license-management' ) );
+      exit;
+    }
+  }
 
-    $query = "DELETE p, tr, pm
-      FROM      $wpdb->posts              p
-      LEFT JOIN $wpdb->term_relationships tr ON (p.ID = tr.object_id)
-      LEFT JOIN $wpdb->postmeta           pm ON (p.ID = pm.post_id)
-      WHERE p.post_type IN ( $sections_string )";
-
-    $wpdb->query( $query );
+  public function render_notice() {
+    if ( ! current_user_can( 'manage_options' ) ) {
+      return;
+    }
+    $error = $this->request_error ?: get_option( 'wing_starter_import_error' );
+    if ( $error ) {
+      echo '<div class="notice notice-error"><p>' . esc_html( $error ) . '</p></div>';
+    }
   }
 }
 

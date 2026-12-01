@@ -131,29 +131,23 @@ add_filter( 'nav_menu_link_attributes', 'wing_add_nav_menu_anchor_class', 10, 4 
 
 // Add a custom class to the comment fields.
 function wing_set_comment_form_defaults( $defaults ) {
-  $defaults['fields']['author'] = str_replace(
-    '<input',
-    '<input class="form-control"',
-    $defaults['fields']['author']
-  );
+  foreach ( [ 'author', 'email', 'url' ] as $field ) {
+    if ( isset( $defaults['fields'][ $field ] ) ) {
+      $defaults['fields'][ $field ] = str_replace(
+        '<input',
+        '<input class="form-control"',
+        $defaults['fields'][ $field ]
+      );
+    }
+  }
 
-  $defaults['fields']['email'] = str_replace(
-    '<input',
-    '<input class="form-control"',
-    $defaults['fields']['email']
-  );
-
-  $defaults['fields']['url'] = str_replace(
-    '<input',
-    '<input class="form-control"',
-    $defaults['fields']['url']
-  );
-
-  $defaults['comment_field'] = str_replace(
-    '<textarea',
-    '<textarea class="form-control"',
-    $defaults['comment_field']
-  );
+  if ( isset( $defaults['comment_field'] ) ) {
+    $defaults['comment_field'] = str_replace(
+      '<textarea',
+      '<textarea class="form-control"',
+      $defaults['comment_field']
+    );
+  }
 
   return $defaults;
 }
@@ -161,24 +155,14 @@ add_filter( 'comment_form_defaults', 'wing_set_comment_form_defaults' );
 
 // Reorder the comment fields.
 function wing_comment_fields_reorder( $fields ) {
-  $comment_field = $fields['comment'];
-  $author_field = $fields['author'];
-  $email_field = $fields['email'];
-  $url_field = $fields['url'];
-  $cookies_field = $fields['cookies'];
+  $ordered = [];
+  foreach ( [ 'author', 'email', 'url', 'comment', 'cookies' ] as $field ) {
+    if ( array_key_exists( $field, $fields ) ) {
+      $ordered[ $field ] = $fields[ $field ];
+      unset( $fields[ $field ] );
+    }
+  }
 
-  unset( $fields['comment'] );
-  unset( $fields['author'] );
-  unset( $fields['email'] );
-  unset( $fields['url'] );
-  unset( $fields['cookies'] );
-
-  $fields['author'] = $author_field;
-  $fields['email'] = $email_field;
-  $fields['url'] = $url_field;
-  $fields['comment'] = $comment_field;
-  $fields['cookies'] = $cookies_field;
-
-  return $fields;
+  return $fields + $ordered;
 }
 add_filter( 'comment_form_fields', 'wing_comment_fields_reorder' );
